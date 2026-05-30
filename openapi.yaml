@@ -1,0 +1,204 @@
+openapi: 3.0.3
+info:
+  title: FIX Market Data Connector — Admin API
+  version: "1.0.0"
+  description: >
+    REST admin API for the FIX 4.4 market-data connector. Controls the FIX
+    session lifecycle and market-data subscriptions, and exposes connector state.
+servers:
+  - url: http://localhost:8080
+paths:
+  /connect:
+    post:
+      summary: Start the FIX initiator and establish the session
+      operationId: connect
+      responses:
+        "202":
+          description: Connection initiated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StateResponse"
+        "500":
+          $ref: "#/components/responses/Error"
+  /disconnect:
+    post:
+      summary: Stop the FIX initiator and tear down the session
+      operationId: disconnect
+      responses:
+        "202":
+          description: Disconnection initiated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StateResponse"
+        "500":
+          $ref: "#/components/responses/Error"
+  /subscriptions:
+    get:
+      summary: List active subscriptions
+      operationId: listSubscriptions
+      responses:
+        "200":
+          description: List of subscriptions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Subscription"
+    post:
+      summary: Create a market-data subscription
+      operationId: createSubscription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSubscriptionRequest"
+      responses:
+        "201":
+          description: Subscription created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        "400":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+  /subscriptions/{instrument_id}:
+    delete:
+      summary: Remove a subscription
+      operationId: deleteSubscription
+      parameters:
+        - $ref: "#/components/parameters/InstrumentID"
+      responses:
+        "204":
+          description: Subscription removed
+        "404":
+          $ref: "#/components/responses/Error"
+  /status:
+    get:
+      summary: Get connector status
+      operationId: getStatus
+      responses:
+        "200":
+          description: Connector status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Status"
+  /status/last-price/{instrument_id}:
+    get:
+      summary: Get the last known price for an instrument
+      operationId: getLastPrice
+      parameters:
+        - $ref: "#/components/parameters/InstrumentID"
+      responses:
+        "200":
+          description: Last price
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PriceUpdate"
+        "404":
+          $ref: "#/components/responses/Error"
+  /healthz:
+    get:
+      summary: Liveness probe
+      operationId: healthz
+      responses:
+        "200":
+          description: Service is alive
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+components:
+  parameters:
+    InstrumentID:
+      name: instrument_id
+      in: path
+      required: true
+      schema:
+        type: string
+      example: EUR/USD
+  responses:
+    Error:
+      description: Error response
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+      required: [error]
+    StateResponse:
+      type: object
+      properties:
+        state:
+          $ref: "#/components/schemas/ConnectorState"
+    ConnectorState:
+      type: string
+      enum: [DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, ERROR]
+    CreateSubscriptionRequest:
+      type: object
+      required: [instrument_id]
+      properties:
+        instrument_id:
+          type: string
+          example: EUR/USD
+        md_req_id:
+          type: string
+          description: Optional MDReqID; defaults to instrument_id.
+        market_depth:
+          type: integer
+          description: 0 = full book, 1 = top of book.
+          default: 1
+    Subscription:
+      type: object
+      properties:
+        instrument_id:
+          type: string
+        md_req_id:
+          type: string
+        market_depth:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+    PriceUpdate:
+      type: object
+      properties:
+        instrument_id:
+          type: string
+        bid:
+          type: number
+        ask:
+          type: number
+        bid_size:
+          type: number
+        ask_size:
+          type: number
+        timestamp:
+          type: string
+          format: date-time
+        sequence:
+          type: integer
+          format: int64
+    Status:
+      type: object
+      properties:
+        state:
+          $ref: "#/components/schemas/ConnectorState"
+        subscription_count:
+          type: integer
